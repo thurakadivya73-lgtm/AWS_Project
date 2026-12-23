@@ -23,20 +23,20 @@ Traditional retail inventory management systems suffer from delayed restock aler
   - **Local Demo Mode:** Runs out of the box with zero AWS credentials, storing all mutations persistently in `instance/demo_data.json` and simulating SNS notifications with logged message IDs.
 
 ---
-📸 Application Screenshots
-StyleLane Inventory Management Cloud Application
+## 📸 Application Screenshots
 
-Screenshot 1
+### StyleLane Inventory Management Cloud Application
 
-!StyleLane Screenshot 11
+#### Screenshot 1
+<img src="./images/Screenshot%20(11).png" alt="StyleLane Application Screenshot 1" width="100%">
 
-Screenshot 2
+#### Screenshot 2
+<img src="./images/Screenshot%20(8).png" alt="StyleLane Application Screenshot 2" width="100%">
 
-!StyleLane Screenshot 8
+#### Screenshot 3
+<img src="./images/Screenshot%20(9).png" alt="StyleLane Application Screenshot 3" width="100%">
 
-Screenshot 3
-
-!StyleLane Screenshot 9
+---
 
 
 ## 3. Technology Stack
