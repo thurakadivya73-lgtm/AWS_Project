@@ -23,6 +23,10 @@ Traditional retail inventory management systems suffer from delayed restock aler
   - **Local Demo Mode:** Runs out of the box with zero AWS credentials, storing all mutations persistently in `instance/demo_data.json` and simulating SNS notifications with logged message IDs.
 
 ---
+
+## App Live URL 
+https://aws-project-three.vercel.app/
+
 ## 📸 Application Screenshots
 
 ### StyleLane Inventory Management Cloud Application
