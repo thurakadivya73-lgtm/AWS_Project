@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}StyleLane — Zara US Retail Inventory Cloud{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <img src="{{ url_for('static', filename='images/hero-boutique.jpg') }}" alt="Minimalist flagship retail interior" class="hero-img" />
+  <div class="hero-overlay"></div>
+  <div class="container">
+    <div class="hero-content">
+      <span class="eyebrow">AWS Cloud Retail Operations · Zara US Sample Dataset</span>
+      <h1>Real-time inventory control across every flagship shelf.</h1>
+      <p>
+        StyleLane unifies multi-store product visibility, role-based store and vendor operations,
+        automated Amazon SNS low-stock alerts, and persistent DynamoDB storage into one cloud platform.
+      </p>
+      <div class="hero-ctas">
+        <a href="{{ url_for('customer_page') }}" class="btn btn-sand btn-lg">Explore Catalog</a>
+        {% if current_user %}
+          <a href="{{ url_for(current_user.role + '_page') }}" class="btn btn-secondary btn-lg">Open {{ current_user.role|title }} Portal</a>
+        {% else %}
+          <a href="{{ url_for('login_page') }}" class="btn btn-secondary btn-lg">Role Sign In</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hero-stats">
+  <div class="container hero-stats-grid">
+    <div class="stat-cell">
+      <div class="stat-value">{{ summary.total_stores }}</div>
+      <div class="stat-label">Zara US Stores</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-value">{{ summary.total_skus }}</div>
+      <div class="stat-label">Tracked SKUs</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-value">{{ "{:,}".format(summary.total_units) }}</div>
+      <div class="stat-label">Total Units On Hand</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-value" style="color: var(--danger-ink);">{{ summary.low_stock }}</div>
+      <div class="stat-label">Low / Out-of-Stock SKUs</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-value">{{ summary.active_shipments }}</div>
+      <div class="stat-label">Active Shipments</div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <h2>Role-Based Workspaces</h2>
+        <p>Centralized access control across Customers, Store Managers, Vendors, and Administrators.</p>
+      </div>
+      {% if system_status.allow_demo_switch %}
+      <span class="badge badge-simulated">1-Click Demo Launch Enabled (Local Mode)</span>
+      {% endif %}
+    </div>
+
+    <div class="role-grid">
+      <div class="role-card">
+        <div>
+          <div class="role-icon">&#128717;</div>
+          <h3>Customer Catalog</h3>
+          <p>Check live shelf availability across US flagships and reserve apparel for store pickup.</p>
+          <ul>
+            <li>Filter by store, category &amp; SKU</li>
+            <li>Cross-store stock lookup modal</li>
+            <li>Instant pickup reservations</li>
+          </ul>
+        </div>
+        {% if system_status.allow_demo_switch %}
+          <button class="btn btn-secondary" data-demo-role="customer">Launch as Customer</button>
+        {% else %}
+          <a class="btn btn-secondary" href="{{ url_for('customer_page') }}">Open Catalog</a>
+        {% endif %}
+      </div>
+
+      <div class="role-card">
+        <div>
+          <div class="role-icon">&#127978;</div>
+          <h3>Store Manager</h3>
+          <p>Manage shelf counts, thresholds, restock requests, and receive incoming deliveries.</p>
+          <ul>
+            <li>Full SKU inventory CRUD</li>
+            <li>Automated SNS alert triggers</li>
+            <li>One-click shipment check-in</li>
+          </ul>
+        </div>
+        {% if system_status.allow_demo_switch %}
+          <button class="btn btn-secondary" data-demo-role="manager">Launch as Manager</button>
+        {% else %}
+          <a class="btn btn-secondary" href="{{ url_for('login_page', next='/manager') }}">Manager Sign In</a>
+        {% endif %}
+      </div>
+
+      <div class="role-card">
+        <div>
+          <div class="role-icon">&#128666;</div>
+          <h3>Vendor Portal</h3>
+          <p>Respond to store restock requests, assign carriers, and publish live tracking updates.</p>
+          <ul>
+            <li>Restock queue &amp; approval flow</li>
+            <li>Dispatch &amp; tracking management</li>
+            <li>Real-time delivery notifications</li>
+          </ul>
+        </div>
+        {% if system_status.allow_demo_switch %}
+          <button class="btn btn-secondary" data-demo-role="vendor">Launch as Vendor</button>
+        {% else %}
+          <a class="btn btn-secondary" href="{{ url_for('login_page', next='/vendor') }}">Vendor Sign In</a>
+        {% endif %}
+      </div>
+
+      <div class="role-card">
+        <div>
+          <div class="role-icon">&#128737;</div>
+          <h3>Administrator</h3>
+          <p>Global inventory visibility, user/role administration, CSV reporting, and SNS logs.</p>
+          <ul>
+            <li>Multi-store health analytics</li>
+            <li>RBAC user directory CRUD</li>
+            <li>AWS / DynamoDB / SNS console</li>
+          </ul>
+        </div>
+        {% if system_status.allow_demo_switch %}
+          <button class="btn btn-primary" data-demo-role="admin">Launch as Admin</button>
+        {% else %}
+          <a class="btn btn-primary" href="{{ url_for('login_page', next='/admin') }}">Admin Sign In</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top: 10px;">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <h2>Featured Zara US Collections</h2>
+        <p>Live SKU counts synced from {{ "Amazon DynamoDB" if system_status.mode == "aws" else "persistent local demo storage" }}.</p>
+      </div>
+      <a href="{{ url_for('customer_page') }}" class="btn btn-secondary btn-sm">View Full Catalog &rarr;</a>
+    </div>
+
+    <div class="editorial-grid">
+      <a href="{{ url_for('customer_page') }}?category=Women" class="editorial-card">
+        <img src="{{ url_for('static', filename='images/cat-women.jpg') }}" alt="Women Tailored Collection" />
+        <div class="editorial-caption">
+          <h3>Women &amp; Knitwear</h3>
+          <span>Tailored blazers, trousers &amp; cashmere blends</span>
+        </div>
+      </a>
+      <a href="{{ url_for('customer_page') }}?category=Men" class="editorial-card">
+        <img src="{{ url_for('static', filename='images/cat-men.jpg') }}" alt="Men Outerwear Collection" />
+        <div class="editorial-caption">
+          <h3>Men &amp; Outerwear</h3>
+          <span>Structured wool coats, poplin &amp; merino layers</span>
+        </div>
+      </a>
+      <a href="{{ url_for('customer_page') }}?category=Accessories" class="editorial-card">
+        <img src="{{ url_for('static', filename='images/cat-accessories.jpg') }}" alt="Footwear and Accessories" />
+        <div class="editorial-caption">
+          <h3>Footwear &amp; Accessories</h3>
+          <span>Calfskin boots, loafers, structured totes &amp; eyewear</span>
+        </div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background: var(--surface); border-top: 1px solid var(--border);">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <h2>AWS Cloud Architecture</h2>
+        <p>Designed for secure, credential-free deployment on Amazon EC2 using IAM instance profiles.</p>
+      </div>
+    </div>
+
+    <div class="arch-grid">
+      <div class="arch-card">
+        <span class="arch-badge">Amazon DynamoDB</span>
+        <h3 style="margin-bottom: 6px; font-size: 15px;">Persistent NoSQL Data</h3>
+        <p class="muted" style="font-size: 12.5px; margin: 0;">
+          Tables for Users, Multi-Store Inventory (<span class="mono">store_id + sku</span>), Shipments, Orders, and Alert Logs.
+        </p>
+      </div>
+      <div class="arch-card">
+        <span class="arch-badge">Amazon SNS</span>
+        <h3 style="margin-bottom: 6px; font-size: 15px;">Automated Event Alerts</h3>
+        <p class="muted" style="font-size: 12.5px; margin: 0;">
+          Publishes low-stock, out-of-stock, dispatch, delivery, and customer reservation alerts in real time.
+        </p>
+      </div>
+      <div class="arch-card">
+        <span class="arch-badge">AWS IAM</span>
+        <h3 style="margin-bottom: 6px; font-size: 15px;">Least-Privilege Roles</h3>
+        <p class="muted" style="font-size: 12.5px; margin: 0;">
+          Zero hardcoded access keys. Boto3 authenticates through the EC2 instance profile credential chain.
+        </p>
+      </div>
+      <div class="arch-card">
+        <span class="arch-badge">Amazon EC2</span>
+        <h3 style="margin-bottom: 6px; font-size: 15px;">Production Hosting</h3>
+        <p class="muted" style="font-size: 12.5px; margin: 0;">
+          Runs Flask + Gunicorn cleanly with environment-based non-secret table and SNS configuration.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

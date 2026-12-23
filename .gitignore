@@ -1,0 +1,34 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Environment & Local Secrets (never commit credentials)
+.env
+.env.local
+*.pem
+*.key
+
+# Flask local instance runtime backups
+instance/*.tmp
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Unrelated pre-existing workspace files (excluded intentionally)
+*.exe
+*.c
+*.cpp
+*.pdf
+*.docx
+complex.py
+lab3.py
+largest number.py
+programs lab2.py
+string methods.py
+student.txt

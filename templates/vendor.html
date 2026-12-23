@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}Vendor Portal — StyleLane Cloud{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container page-header-inner">
+    <div>
+      <span class="eyebrow" style="color: var(--ink-muted); margin-bottom: 4px;">Vendor Portal</span>
+      <h1>Restock Shipments &amp; Dispatch Console</h1>
+      <p>Approve store requests, assign logistics carriers, update tracking, and broadcast SNS shipment notifications.</p>
+    </div>
+    <button class="btn btn-primary" id="btn-vnd-create">+ Create Shipment Dispatch</button>
+  </div>
+</div>
+
+<div class="container page-body">
+  <div class="kpi-grid">
+    <div class="kpi-card alert-card">
+      <div class="kpi-label">Awaiting Approval</div>
+      <div class="kpi-value" id="vnd-kpi-req">—</div>
+      <div class="kpi-sub">Open store requests</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Dispatched / In Transit</div>
+      <div class="kpi-value" id="vnd-kpi-transit">—</div>
+      <div class="kpi-sub">Active freight shipments</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Delivered</div>
+      <div class="kpi-value" id="vnd-kpi-done" style="color:var(--ok-ink);">—</div>
+      <div class="kpi-sub">Auto-checked into store stock</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Units Shipped</div>
+      <div class="kpi-value" id="vnd-kpi-units">—</div>
+      <div class="kpi-sub">Across active &amp; completed orders</div>
+    </div>
+  </div>
+
+  <div class="tabs" data-tab-group="vnd-tabs">
+    <button class="tab-btn active" data-tab="vnd-tab-queue">Shipment Queue</button>
+    <button class="tab-btn" data-tab="vnd-tab-alerts">SNS Dispatch Feed</button>
+  </div>
+
+  <div id="vnd-tab-queue" class="tab-pane active">
+    <div class="toolbar">
+      <select id="vnd-status-filter" class="select">
+        <option value="all">All Statuses</option>
+        <option value="Requested">Requested</option>
+        <option value="Approved">Approved</option>
+        <option value="Dispatched">Dispatched</option>
+        <option value="In Transit">In Transit</option>
+        <option value="Delivered">Delivered</option>
+      </select>
+      <button class="btn btn-secondary btn-sm" id="btn-vnd-refresh">Refresh</button>
+    </div>
+
+    <div class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Shipment ID</th>
+              <th>Store Destination</th>
+              <th>Product / SKU</th>
+              <th>Units</th>
+              <th>Carrier / Tracking</th>
+              <th>ETA</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="vnd-tbody">
+            <tr><td colspan="8" class="empty-state"><span class="spinner"></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="vnd-tab-alerts" class="tab-pane">
+    <div class="panel">
+      <div class="panel-header"><h3>Automated SNS Alerts &amp; Low-Stock Signals</h3></div>
+      <div id="vnd-alerts-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Update Shipment Modal -->
+<div class="modal-backdrop" id="modal-vnd-update">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-vnd-title">Update Shipment</h3>
+      <button class="close-btn" data-close-modal="modal-vnd-update">&times;</button>
+    </div>
+    <form id="form-vnd-update">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Shipment Status</label>
+            <select id="upd-status" class="select">
+              <option value="Requested">Requested</option>
+              <option value="Approved">Approved</option>
+              <option value="Dispatched">Dispatched</option>
+              <option value="In Transit">In Transit</option>
+              <option value="Delivered">Delivered (Auto-Restock Store)</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Expected Delivery Date</label>
+            <input id="upd-eta" type="date" class="input" />
+          </div>
+          <div class="form-group">
+            <label>Carrier</label>
+            <input id="upd-carrier" class="input" placeholder="UPS Priority Retail" />
+          </div>
+          <div class="form-group">
+            <label>Tracking Number</label>
+            <input id="upd-tracking" class="input mono" placeholder="1Z999AA10..." />
+          </div>
+          <div class="form-group full">
+            <label>Dispatch Notes</label>
+            <textarea id="upd-notes" class="textarea"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-vnd-update">Cancel</button>
+        <button type="submit" class="btn btn-primary">Update &amp; Notify via SNS</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Proactive Shipment Modal -->
+<div class="modal-backdrop" id="modal-vnd-new">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Create Proactive Shipment Dispatch</h3>
+      <button class="close-btn" data-close-modal="modal-vnd-new">&times;</button>
+    </div>
+    <form id="form-vnd-new">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Destination Store</label>
+            <select id="new-store" class="select" required>
+              {% for s in stores %}
+                <option value="{{ s.store_id }}">{{ s.store_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>SKU</label>
+            <input id="new-sku" class="input mono" placeholder="ZARA-OUT-0104" required />
+          </div>
+          <div class="form-group">
+            <label>Quantity</label>
+            <input id="new-qty" type="number" min="1" class="input" value="25" required />
+          </div>
+          <div class="form-group">
+            <label>Initial Status</label>
+            <select id="new-status" class="select">
+              <option value="Dispatched">Dispatched</option>
+              <option value="Approved">Approved</option>
+              <option value="In Transit">In Transit</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Carrier</label>
+            <input id="new-carrier" class="input" value="FedEx Ground Express" />
+          </div>
+          <div class="form-group">
+            <label>Tracking Number</label>
+            <input id="new-tracking" class="input mono" placeholder="FDX-..." />
+          </div>
+          <div class="form-group full">
+            <label>Notes</label>
+            <textarea id="new-notes" class="textarea" placeholder="Batch replenishment dispatch..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-vnd-new">Cancel</button>
+        <button type="submit" class="btn btn-primary">Dispatch Shipment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let shipmentsCache = [];
+  let activeShipment = null;
+
+  async function loadShipments() {
+    const status = document.getElementById("vnd-status-filter").value;
+    const qs = new URLSearchParams();
+    if (status !== "all") qs.set("status", status);
+    const { shipments } = await StyleLane.api(`/api/shipments?${qs.toString()}`);
+    shipmentsCache = shipments;
+
+    document.getElementById("vnd-kpi-req").textContent = shipments.filter((s) => s.status === "Requested").length;
+    document.getElementById("vnd-kpi-transit").textContent = shipments.filter((s) => ["Approved", "Dispatched", "In Transit"].includes(s.status)).length;
+    document.getElementById("vnd-kpi-done").textContent = shipments.filter((s) => s.status === "Delivered").length;
+    document.getElementById("vnd-kpi-units").textContent = StyleLane.fmtNumber(shipments.reduce((acc, s) => acc + Number(s.quantity || 0), 0));
+
+    const tbody = document.getElementById("vnd-tbody");
+    if (!shipments.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No shipments match this status filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = shipments.map((s) => `
+      <tr>
+        <td class="mono"><strong>${StyleLane.escapeHtml(s.shipment_id)}</strong></td>
+        <td>${StyleLane.escapeHtml(s.store_name)}</td>
+        <td><strong>${StyleLane.escapeHtml(s.product_name)}</strong><div class="mono muted">${StyleLane.escapeHtml(s.sku)}</div></td>
+        <td><strong>${s.quantity}</strong></td>
+        <td>${StyleLane.escapeHtml(s.carrier)}<div class="mono muted">${StyleLane.escapeHtml(s.tracking_number || "—")}</div></td>
+        <td class="muted">${StyleLane.escapeHtml(s.expected_date || "—")}</td>
+        <td>${StyleLane.shipmentBadge(s.status)}</td>
+        <td>
+          ${s.status === "Delivered"
+            ? `<span class="badge badge-healthy">Completed</span>`
+            : `<button class="btn btn-primary btn-sm" onclick="openUpdate('${s.store_id}','${s.shipment_id}')">Update</button>`}
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function loadAlerts() {
+    const { alerts } = await StyleLane.api("/api/alerts?limit=30");
+    const wrap = document.getElementById("vnd-alerts-list");
+    if (!alerts.length) {
+      wrap.innerHTML = `<div class="empty-state">No SNS alerts yet.</div>`;
+      return;
+    }
+    wrap.innerHTML = alerts.map((a) => `
+      <div class="alert-item">
+        <div>
+          <div style="display:flex; gap:8px; margin-bottom:4px;">
+            ${StyleLane.alertBadge(a.severity)}
+            <span class="badge badge-neutral">${StyleLane.escapeHtml(a.event_type)}</span>
+          </div>
+          <div class="alert-title">${StyleLane.escapeHtml(a.subject)}</div>
+          <div class="alert-msg">${StyleLane.escapeHtml(a.message)}</div>
+          <div class="alert-meta"><span>${StyleLane.escapeHtml(a.store_name)}</span><span>${StyleLane.fmtDate(a.created_at)}</span></div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  window.openUpdate = (storeId, shipmentId) => {
+    const s = shipmentsCache.find((x) => x.store_id === storeId && x.shipment_id === shipmentId);
+    if (!s) return;
+    activeShipment = s;
+    document.getElementById("modal-vnd-title").textContent = `Update ${s.shipment_id} (${s.sku})`;
+    document.getElementById("upd-status").value = s.status;
+    document.getElementById("upd-eta").value = s.expected_date || "";
+    document.getElementById("upd-carrier").value = s.carrier || "";
+    document.getElementById("upd-tracking").value = s.tracking_number || "";
+    document.getElementById("upd-notes").value = s.notes || "";
+    StyleLane.openModal("modal-vnd-update");
+  };
+
+  document.getElementById("form-vnd-update").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeShipment) return;
+    try {
+      const res = await StyleLane.api(`/api/shipments/${encodeURIComponent(activeShipment.store_id)}/${encodeURIComponent(activeShipment.shipment_id)}`, {
+        method: "PUT",
+        body: {
+          status: document.getElementById("upd-status").value,
+          expected_date: document.getElementById("upd-eta").value,
+          carrier: document.getElementById("upd-carrier").value.trim(),
+          tracking_number: document.getElementById("upd-tracking").value.trim(),
+          notes: document.getElementById("upd-notes").value.trim(),
+        },
+      });
+      StyleLane.toast(`Updated ${res.shipment.shipment_id} -> ${res.shipment.status} (SNS notification sent)!`, "success");
+      StyleLane.closeModal("modal-vnd-update");
+      loadShipments();
+      loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("btn-vnd-create").addEventListener("click", () => StyleLane.openModal("modal-vnd-new"));
+  document.getElementById("form-vnd-new").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await StyleLane.api("/api/shipments", {
+        method: "POST",
+        body: {
+          store_id: document.getElementById("new-store").value,
+          sku: document.getElementById("new-sku").value.trim().toUpperCase(),
+          quantity: parseInt(document.getElementById("new-qty").value, 10),
+          status: document.getElementById("new-status").value,
+          carrier: document.getElementById("new-carrier").value.trim(),
+          tracking_number: document.getElementById("new-tracking").value.trim(),
+          notes: document.getElementById("new-notes").value.trim(),
+        },
+      });
+      StyleLane.toast(`Dispatched ${res.shipment.shipment_id}!`, "success");
+      StyleLane.closeModal("modal-vnd-new");
+      loadShipments();
+      loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("vnd-status-filter").addEventListener("change", loadShipments);
+  document.getElementById("btn-vnd-refresh").addEventListener("click", () => { loadShipments(); loadAlerts(); });
+
+  loadShipments();
+  loadAlerts();
+</script>
+{% endblock %}

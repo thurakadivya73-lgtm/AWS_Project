@@ -1,0 +1,544 @@
+{% extends "base.html" %}
+{% block title %}Store Manager — StyleLane Cloud{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container page-header-inner">
+    <div>
+      <span class="eyebrow" style="color: var(--ink-muted); margin-bottom: 4px;">Store Manager Dashboard</span>
+      <h1>Multi-Store Inventory &amp; Restock Alerts</h1>
+      <p>Adjust live shelf counts, trigger SNS low-stock alerts, request vendor replenishment, and receive deliveries.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="/api/admin/export/inventory.csv" class="btn btn-secondary">Export CSV</a>
+      <button class="btn btn-primary" id="btn-open-add-sku">+ Add Inventory SKU</button>
+    </div>
+  </div>
+</div>
+
+<div class="container page-body">
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Tracked Store SKUs</div>
+      <div class="kpi-value" id="mgr-kpi-skus">—</div>
+      <div class="kpi-sub" id="mgr-kpi-units">— units on hand</div>
+    </div>
+    <div class="kpi-card danger-card">
+      <div class="kpi-label">Out of Stock</div>
+      <div class="kpi-value" id="mgr-kpi-out" style="color:var(--danger-ink);">—</div>
+      <div class="kpi-sub">Immediate restock needed</div>
+    </div>
+    <div class="kpi-card alert-card">
+      <div class="kpi-label">Low Stock Warnings</div>
+      <div class="kpi-value" id="mgr-kpi-low" style="color:var(--warn-ink);">—</div>
+      <div class="kpi-sub">At or below reorder threshold</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Incoming Shipments</div>
+      <div class="kpi-value" id="mgr-kpi-ships">—</div>
+      <div class="kpi-sub" id="mgr-kpi-alerts">— unacked SNS alerts</div>
+    </div>
+  </div>
+
+  <div class="tabs" data-tab-group="mgr-tabs">
+    <button class="tab-btn active" data-tab="mgr-tab-inventory">Inventory Levels</button>
+    <button class="tab-btn" data-tab="mgr-tab-shipments">Restock Shipments</button>
+    <button class="tab-btn" data-tab="mgr-tab-alerts">SNS Alert Feed</button>
+  </div>
+
+  <!-- Inventory Tab -->
+  <div id="mgr-tab-inventory" class="tab-pane active">
+    <div class="toolbar">
+      <input id="mgr-search" class="input" style="min-width:220px; flex:1;" placeholder="Filter SKU, product, color..." />
+      <select id="mgr-store" class="select">
+        <option value="">All Zara US Stores</option>
+        {% for s in stores %}
+          <option value="{{ s.store_id }}" {% if current_user and current_user.store_id == s.store_id %}selected{% endif %}>
+            {{ s.store_name }} ({{ s.city }})
+          </option>
+        {% endfor %}
+      </select>
+      <select id="mgr-status" class="select">
+        <option value="all">All Stock Statuses</option>
+        <option value="alert">Alerts Only (Low + Out)</option>
+        <option value="out">Out of Stock</option>
+        <option value="low">Low Stock</option>
+        <option value="healthy">Healthy</option>
+      </select>
+    </div>
+
+    <div class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU / Product</th>
+              <th>Store</th>
+              <th>Category</th>
+              <th>Price</th>
+              <th>Stock / Threshold</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="mgr-inv-tbody">
+            <tr><td colspan="7" class="empty-state"><span class="spinner"></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shipments Tab -->
+  <div id="mgr-tab-shipments" class="tab-pane">
+    <div class="panel">
+      <div class="panel-header">
+        <h3>Store Restock Shipments</h3>
+        <button class="btn btn-primary btn-sm" id="btn-open-restock">+ New Restock Request</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Shipment ID</th>
+              <th>Product / SKU</th>
+              <th>Store</th>
+              <th>Vendor</th>
+              <th>Qty</th>
+              <th>Carrier / Tracking</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="mgr-ship-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts Tab -->
+  <div id="mgr-tab-alerts" class="tab-pane">
+    <div class="panel">
+      <div class="panel-header">
+        <h3>Automated Amazon SNS Notifications</h3>
+        <button class="btn btn-secondary btn-sm" id="btn-refresh-alerts">Refresh</button>
+      </div>
+      <div id="mgr-alerts-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit SKU Modal -->
+<div class="modal-backdrop" id="modal-sku">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-sku-title">Add Inventory SKU</h3>
+      <button class="close-btn" data-close-modal="modal-sku">&times;</button>
+    </div>
+    <form id="form-sku">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Store Location</label>
+            <select id="sku-store" class="select" required>
+              {% for s in stores %}
+                <option value="{{ s.store_id }}">{{ s.store_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>SKU Code</label>
+            <input id="sku-code" class="input mono" placeholder="ZARA-WMN-0199" required />
+          </div>
+          <div class="form-group full">
+            <label>Product Name</label>
+            <input id="sku-name" class="input" placeholder="Linen Wrap Trench Coat" required />
+          </div>
+          <div class="form-group">
+            <label>Category</label>
+            <select id="sku-cat" class="select">
+              {% for c in categories %}
+                <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Color</label>
+            <input id="sku-color" class="input" placeholder="Sand / Ivory" value="Neutral" />
+          </div>
+          <div class="form-group">
+            <label>Quantity On Hand</label>
+            <input id="sku-qty" type="number" min="0" class="input" value="20" required />
+          </div>
+          <div class="form-group">
+            <label>Reorder Threshold</label>
+            <input id="sku-thr" type="number" min="0" class="input" value="10" required />
+          </div>
+          <div class="form-group">
+            <label>Unit Price (USD)</label>
+            <input id="sku-price" type="number" step="0.01" min="1" class="input" value="99.90" required />
+          </div>
+          <div class="form-group">
+            <label>Size Range</label>
+            <input id="sku-sizes" class="input" value="XS–XL" />
+          </div>
+          <div class="form-group full">
+            <label>Description</label>
+            <textarea id="sku-desc" class="textarea" placeholder="Brief garment detail..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-sku">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-save-sku">Save SKU</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Restock Request Modal -->
+<div class="modal-backdrop" id="modal-restock">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Request Vendor Restock Shipment</h3>
+      <button class="close-btn" data-close-modal="modal-restock">&times;</button>
+    </div>
+    <form id="form-restock">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Target Store</label>
+            <select id="rst-store" class="select" required>
+              {% for s in stores %}
+                <option value="{{ s.store_id }}">{{ s.store_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>SKU</label>
+            <input id="rst-sku" class="input mono" placeholder="ZARA-OUT-0104" required />
+          </div>
+          <div class="form-group">
+            <label>Restock Quantity</label>
+            <input id="rst-qty" type="number" min="1" class="input" value="30" required />
+          </div>
+          <div class="form-group">
+            <label>Expected Delivery Date</label>
+            <input id="rst-date" type="date" class="input" />
+          </div>
+          <div class="form-group full">
+            <label>Vendor Supplier</label>
+            <select id="rst-vendor" class="select"></select>
+          </div>
+          <div class="form-group full">
+            <label>Manager Notes</label>
+            <textarea id="rst-notes" class="textarea" placeholder="Priority reason or floor display note..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-restock">Cancel</button>
+        <button type="submit" class="btn btn-primary">Send Restock Request (SNS)</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let editingKey = null;
+  let invCache = [];
+
+  async function loadVendors() {
+    try {
+      const { vendors } = await StyleLane.api("/api/vendors");
+      document.getElementById("rst-vendor").innerHTML = vendors.map(
+        (v) => `<option value="${StyleLane.escapeHtml(v.user_id)}">${StyleLane.escapeHtml(v.company || v.name)}</option>`
+      ).join("");
+    } catch {}
+  }
+
+  async function loadInventory() {
+    const store = document.getElementById("mgr-store").value;
+    const status = document.getElementById("mgr-status").value;
+    const q = document.getElementById("mgr-search").value.trim();
+
+    const qs = new URLSearchParams();
+    if (store) qs.set("store_id", store);
+    if (status && status !== "all") qs.set("status", status);
+    if (q) qs.set("q", q);
+
+    const { items } = await StyleLane.api(`/api/inventory?${qs.toString()}`);
+    invCache = items;
+
+    document.getElementById("mgr-kpi-skus").textContent = items.length;
+    document.getElementById("mgr-kpi-units").textContent = `${StyleLane.fmtNumber(items.reduce((s, i) => s + i.quantity, 0))} units on hand`;
+    document.getElementById("mgr-kpi-out").textContent = items.filter((i) => i.stock_status === "out").length;
+    document.getElementById("mgr-kpi-low").textContent = items.filter((i) => i.stock_status === "low").length;
+
+    const tbody = document.getElementById("mgr-inv-tbody");
+    if (!items.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No inventory records match the selected filters.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = items.map((i) => `
+      <tr>
+        <td>
+          <strong>${StyleLane.escapeHtml(i.product_name)}</strong>
+          <div class="mono muted">${StyleLane.escapeHtml(i.sku)} · ${StyleLane.escapeHtml(i.color)}</div>
+        </td>
+        <td>${StyleLane.escapeHtml(i.store_name)}</td>
+        <td>${StyleLane.escapeHtml(i.category)}</td>
+        <td>${StyleLane.fmtCurrency(i.unit_price)}</td>
+        <td>
+          <div class="qty-control">
+            <button class="qty-btn" title="Decrement 1" onclick="adjustStock('${i.store_id}','${i.sku}',-1)">-</button>
+            <strong style="min-width:26px; text-align:center;">${i.quantity}</strong>
+            <button class="qty-btn" title="Increment 1" onclick="adjustStock('${i.store_id}','${i.sku}',1)">+</button>
+            <span class="muted" style="font-size:11.5px;">/ thr ${i.reorder_threshold}</span>
+          </div>
+        </td>
+        <td>${StyleLane.stockBadge(i.stock_status)}</td>
+        <td>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="openRestockFor('${i.store_id}','${i.sku}')">Restock</button>
+            <button class="btn btn-ghost btn-sm" onclick="openEditSku('${i.store_id}','${i.sku}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteSku('${i.store_id}','${i.sku}')">Del</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  window.adjustStock = async (storeId, sku, delta) => {
+    try {
+      const res = await StyleLane.api(`/api/inventory/${encodeURIComponent(storeId)}/${encodeURIComponent(sku)}/adjust`, {
+        method: "PATCH",
+        body: { delta },
+      });
+      if (res.alert) {
+        StyleLane.toast(`SNS ${res.alert.event_type}: ${sku} now at ${res.item.quantity} units!`, "warning", 5000);
+      }
+      await loadInventory();
+      await loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  };
+
+  window.openEditSku = (storeId, sku) => {
+    const item = invCache.find((x) => x.store_id === storeId && x.sku === sku);
+    if (!item) return;
+    editingKey = { store_id: storeId, sku };
+    document.getElementById("modal-sku-title").textContent = `Edit ${sku}`;
+    document.getElementById("sku-store").value = item.store_id;
+    document.getElementById("sku-store").disabled = true;
+    document.getElementById("sku-code").value = item.sku;
+    document.getElementById("sku-code").disabled = true;
+    document.getElementById("sku-name").value = item.product_name;
+    document.getElementById("sku-cat").value = item.category;
+    document.getElementById("sku-color").value = item.color;
+    document.getElementById("sku-qty").value = item.quantity;
+    document.getElementById("sku-thr").value = item.reorder_threshold;
+    document.getElementById("sku-price").value = item.unit_price;
+    document.getElementById("sku-sizes").value = item.size_range;
+    document.getElementById("sku-desc").value = item.description || "";
+    StyleLane.openModal("modal-sku");
+  };
+
+  window.deleteSku = async (storeId, sku) => {
+    if (!confirm(`Delete SKU ${sku} from ${storeId}?`)) return;
+    try {
+      await StyleLane.api(`/api/inventory/${encodeURIComponent(storeId)}/${encodeURIComponent(sku)}`, { method: "DELETE" });
+      StyleLane.toast(`Deleted ${sku}`, "success");
+      loadInventory();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  };
+
+  window.openRestockFor = (storeId, sku) => {
+    document.getElementById("rst-store").value = storeId;
+    document.getElementById("rst-sku").value = sku;
+    document.getElementById("rst-qty").value = 30;
+    document.getElementById("rst-notes").value = "";
+    StyleLane.openModal("modal-restock");
+  };
+
+  async function loadShipments() {
+    const store = document.getElementById("mgr-store").value;
+    const qs = store ? `?store_id=${encodeURIComponent(store)}` : "";
+    const { shipments } = await StyleLane.api(`/api/shipments${qs}`);
+    const active = shipments.filter((s) => !["Delivered", "Cancelled"].includes(s.status)).length;
+    document.getElementById("mgr-kpi-ships").textContent = active;
+
+    const tbody = document.getElementById("mgr-ship-tbody");
+    if (!shipments.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No shipments found for this store filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = shipments.map((s) => `
+      <tr>
+        <td class="mono"><strong>${StyleLane.escapeHtml(s.shipment_id)}</strong></td>
+        <td><strong>${StyleLane.escapeHtml(s.product_name)}</strong><div class="mono muted">${StyleLane.escapeHtml(s.sku)}</div></td>
+        <td>${StyleLane.escapeHtml(s.store_name)}</td>
+        <td>${StyleLane.escapeHtml(s.vendor_name)}</td>
+        <td><strong>+${s.quantity}</strong></td>
+        <td>${StyleLane.escapeHtml(s.carrier)}<div class="mono muted">${StyleLane.escapeHtml(s.tracking_number || "No tracking yet")}</div></td>
+        <td>${StyleLane.shipmentBadge(s.status)}</td>
+        <td>
+          ${["Dispatched", "In Transit", "Approved"].includes(s.status)
+            ? `<button class="btn btn-success btn-sm" onclick="markDelivered('${s.store_id}','${s.shipment_id}')">Confirm Delivery</button>`
+            : `<span class="muted" style="font-size:12px;">${s.status === "Delivered" ? "Received" : "Awaiting Vendor"}</span>`}
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  window.markDelivered = async (storeId, shipmentId) => {
+    try {
+      const res = await StyleLane.api(`/api/shipments/${encodeURIComponent(storeId)}/${encodeURIComponent(shipmentId)}`, {
+        method: "PUT",
+        body: { status: "Delivered" },
+      });
+      StyleLane.toast(`Shipment ${shipmentId} delivered — store stock updated & SNS alert sent!`, "success", 5000);
+      loadInventory();
+      loadShipments();
+      loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  };
+
+  async function loadAlerts() {
+    const store = document.getElementById("mgr-store").value;
+    const qs = store ? `?store_id=${encodeURIComponent(store)}` : "";
+    const { alerts, unacknowledged } = await StyleLane.api(`/api/alerts${qs}`);
+    document.getElementById("mgr-kpi-alerts").textContent = `${unacknowledged} unacked SNS alert(s)`;
+
+    const wrap = document.getElementById("mgr-alerts-list");
+    if (!alerts.length) {
+      wrap.innerHTML = `<div class="empty-state">No SNS alerts recorded yet.</div>`;
+      return;
+    }
+    wrap.innerHTML = alerts.map((a) => `
+      <div class="alert-item ${a.acknowledged ? "" : "unack"}">
+        <div>
+          <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px; flex-wrap:wrap;">
+            ${StyleLane.alertBadge(a.severity)}
+            <span class="badge badge-neutral">${StyleLane.escapeHtml(a.event_type)}</span>
+            <span class="badge ${a.status === "SENT" ? "badge-sent" : "badge-simulated"}">${StyleLane.escapeHtml(a.channel)}</span>
+          </div>
+          <div class="alert-title">${StyleLane.escapeHtml(a.subject)}</div>
+          <div class="alert-msg">${StyleLane.escapeHtml(a.message)}</div>
+          <div class="alert-meta">
+            <span>${StyleLane.escapeHtml(a.store_name)}</span>
+            <span>${StyleLane.fmtDate(a.created_at)}</span>
+            <span class="mono">${StyleLane.escapeHtml(a.sns_message_id)}</span>
+          </div>
+        </div>
+        ${a.acknowledged
+          ? `<span class="badge badge-neutral">Acknowledged</span>`
+          : `<button class="btn btn-secondary btn-sm" onclick="ackAlert('${a.alert_id}')">Acknowledge</button>`}
+      </div>
+    `).join("");
+  }
+
+  window.ackAlert = async (alertId) => {
+    try {
+      await StyleLane.api(`/api/alerts/${encodeURIComponent(alertId)}/acknowledge`, { method: "PATCH" });
+      loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  };
+
+  document.getElementById("btn-open-add-sku").addEventListener("click", () => {
+    editingKey = null;
+    document.getElementById("modal-sku-title").textContent = "Add Inventory SKU";
+    document.getElementById("form-sku").reset();
+    document.getElementById("sku-store").disabled = false;
+    document.getElementById("sku-code").disabled = false;
+    const activeStore = document.getElementById("mgr-store").value;
+    if (activeStore) document.getElementById("sku-store").value = activeStore;
+    StyleLane.openModal("modal-sku");
+  });
+
+  document.getElementById("form-sku").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      store_id: document.getElementById("sku-store").value,
+      sku: document.getElementById("sku-code").value.trim().toUpperCase(),
+      product_name: document.getElementById("sku-name").value.trim(),
+      category: document.getElementById("sku-cat").value,
+      color: document.getElementById("sku-color").value.trim(),
+      quantity: parseInt(document.getElementById("sku-qty").value, 10),
+      reorder_threshold: parseInt(document.getElementById("sku-thr").value, 10),
+      unit_price: parseFloat(document.getElementById("sku-price").value),
+      size_range: document.getElementById("sku-sizes").value.trim(),
+      description: document.getElementById("sku-desc").value.trim(),
+    };
+    try {
+      const res = editingKey
+        ? await StyleLane.api(`/api/inventory/${encodeURIComponent(editingKey.store_id)}/${encodeURIComponent(editingKey.sku)}`, { method: "PUT", body: payload })
+        : await StyleLane.api("/api/inventory", { method: "POST", body: payload });
+      StyleLane.toast(editingKey ? "SKU updated." : "SKU created.", "success");
+      if (res.alert) StyleLane.toast(`SNS Alert Triggered: ${res.alert.event_type}`, "warning", 5000);
+      StyleLane.closeModal("modal-sku");
+      loadInventory();
+      loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("btn-open-restock").addEventListener("click", () => {
+    const activeStore = document.getElementById("mgr-store").value;
+    if (activeStore) document.getElementById("rst-store").value = activeStore;
+    StyleLane.openModal("modal-restock");
+  });
+
+  document.getElementById("form-restock").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await StyleLane.api("/api/shipments", {
+        method: "POST",
+        body: {
+          store_id: document.getElementById("rst-store").value,
+          sku: document.getElementById("rst-sku").value.trim().toUpperCase(),
+          quantity: parseInt(document.getElementById("rst-qty").value, 10),
+          vendor_id: document.getElementById("rst-vendor").value,
+          expected_date: document.getElementById("rst-date").value,
+          notes: document.getElementById("rst-notes").value.trim(),
+        },
+      });
+      StyleLane.toast(`Restock request ${res.shipment.shipment_id} sent to vendor (SNS logged)!`, "success");
+      StyleLane.closeModal("modal-restock");
+      loadShipments();
+      loadAlerts();
+    } catch (err) {
+      StyleLane.toast(err.message, "error");
+    }
+  });
+
+  let debounce;
+  document.getElementById("mgr-search").addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(loadInventory, 220);
+  });
+  document.getElementById("mgr-store").addEventListener("change", () => {
+    loadInventory();
+    loadShipments();
+    loadAlerts();
+  });
+  document.getElementById("mgr-status").addEventListener("change", loadInventory);
+  document.getElementById("btn-refresh-alerts").addEventListener("click", loadAlerts);
+
+  loadVendors();
+  loadInventory();
+  loadShipments();
+  loadAlerts();
+</script>
+{% endblock %}

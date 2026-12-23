@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Sign In — StyleLane Cloud{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-visual">
+    <img src="{{ url_for('static', filename='images/hero-boutique.jpg') }}" alt="StyleLane Flagship" />
+    <div class="auth-visual-copy">
+      <span class="eyebrow">Role-Based Access Control</span>
+      <h2>One cloud platform. Four precision portals.</h2>
+      <p style="color: rgba(255,255,255,0.82); margin: 0;">
+        Sign in with your StyleLane credentials to manage Zara US inventory, dispatch vendor shipments,
+        or monitor automated SNS stock notifications.
+      </p>
+    </div>
+  </div>
+
+  <div class="auth-panel">
+    <div class="auth-card">
+      <div class="tabs" data-tab-group="auth-tabs" style="margin-bottom: 20px;">
+        <button class="tab-btn active" data-tab="tab-signin">Sign In</button>
+        <button class="tab-btn" data-tab="tab-register">Create Customer Account</button>
+      </div>
+
+      <div id="auth-error" class="inline-banner error" style="display: none;"></div>
+
+      <div id="tab-signin" class="tab-pane active">
+        <form id="form-login" class="form-grid" style="grid-template-columns: 1fr;">
+          <div class="form-group">
+            <label for="login-email">Email Address</label>
+            <input id="login-email" type="email" class="input" placeholder="manager.soho@stylelane.io" required />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" class="input" placeholder="Enter your password" required />
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg" id="btn-login-submit">Sign In</button>
+        </form>
+
+        {% if system_status.allow_demo_switch %}
+        <div class="divider-text">Quick Local Demo Accounts</div>
+        <div class="demo-roles-grid">
+          <button class="demo-role-btn" type="button" data-demo-role="admin">
+            <strong>Administrator</strong>
+            <span>admin@stylelane.io / Admin@123</span>
+          </button>
+          <button class="demo-role-btn" type="button" data-demo-role="manager">
+            <strong>Store Manager</strong>
+            <span>manager.soho@stylelane.io / Manager@123</span>
+          </button>
+          <button class="demo-role-btn" type="button" data-demo-role="vendor">
+            <strong>Vendor Supplier</strong>
+            <span>vendor.inditex@stylelane.io / Vendor@123</span>
+          </button>
+          <button class="demo-role-btn" type="button" data-demo-role="customer">
+            <strong>Customer</strong>
+            <span>olivia.hayes@example.com / Customer@123</span>
+          </button>
+        </div>
+        {% endif %}
+      </div>
+
+      <div id="tab-register" class="tab-pane">
+        <form id="form-register" class="form-grid" style="grid-template-columns: 1fr;">
+          <div class="form-group">
+            <label for="reg-name">Full Name</label>
+            <input id="reg-name" type="text" class="input" placeholder="Jordan Blake" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-email">Email Address</label>
+            <input id="reg-email" type="email" class="input" placeholder="jordan@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-password">Password</label>
+            <input id="reg-password" type="password" class="input" minlength="6" placeholder="Min 6 characters" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-store">Preferred Zara US Store</label>
+            <select id="reg-store" class="select">
+              {% for s in stores %}
+                <option value="{{ s.store_id }}">{{ s.store_name }} ({{ s.city }}, {{ s.state }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg">Create Account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const nextUrl = {{ next_url|tojson }};
+  const errBox = document.getElementById("auth-error");
+  const showErr = (msg) => { errBox.textContent = msg; errBox.style.display = "block"; };
+  const hideErr = () => { errBox.style.display = "none"; };
+
+  document.getElementById("form-login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideErr();
+    const btn = document.getElementById("btn-login-submit");
+    btn.disabled = true;
+    btn.textContent = "Signing in...";
+    try {
+      const res = await StyleLane.api("/api/auth/login", {
+        method: "POST",
+        body: {
+          email: document.getElementById("login-email").value.trim(),
+          password: document.getElementById("login-password").value,
+        },
+      });
+      window.location.href = nextUrl || res.redirect || "/";
+    } catch (err) {
+      showErr(err.message);
+      btn.disabled = false;
+      btn.textContent = "Sign In";
+    }
+  });
+
+  document.getElementById("form-register").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideErr();
+    try {
+      const res = await StyleLane.api("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: document.getElementById("reg-name").value.trim(),
+          email: document.getElementById("reg-email").value.trim(),
+          password: document.getElementById("reg-password").value,
+          store_id: document.getElementById("reg-store").value,
+        },
+      });
+      StyleLane.toast("Account created! Welcome to StyleLane.", "success");
+      window.location.href = res.redirect || "/customer";
+    } catch (err) {
+      showErr(err.message);
+    }
+  });
+</script>
+{% endblock %}
